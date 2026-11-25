@@ -2,20 +2,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Scanner;
 
-/**
- * DES (Data Encryption Standard) - two parts:
- * 1) Key Scheduling : 64-bit key -> PC-1 -> C0,D0 -> 16 left rotations -> PC-2
- * -> K1..K16 (48 bit each)
- * 2) Encryption Process : IP -> 16 Feistel rounds (L_i = R_(i-1), R_i = L_(i-1)
- * XOR f(R_(i-1), K_i))
- * -> swap L16/R16 -> IP^-1
- *
- * Tables follow the standard (FIPS 46-3) and the slides of
- * Paar & Pelzl, "Understanding Cryptography", Chapter 3.
- *
- * All tables are 1-indexed (as printed in the standard); permute() subtracts 1.
- * Bits are stored in int[] arrays, MSB first.
- */
 public class DesCipher {
 
     // ----------------------------------------------------------------------
@@ -80,9 +66,11 @@ public class DesCipher {
             34, 53, 46, 42, 50, 36, 29, 32
     };
 
-    // Left rotation per round: 1 bit in rounds 1, 2, 9, 16; 2 bits otherwise (total
-    // = 28)
+    // Left rotation per round: 1 bit in rounds 1, 2, 9, 16; 2 bits otherwise (total = 28)
     static final int[] SHIFTS = { 1, 1, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 2, 2, 2, 1 };
+
+    // Right rotation per round: 1 bit in rounds 2, 9, 16; 2 bits otherwise (total = 28)
+    static final int[] REVERSE_SHIFTS = { 0, 1, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 2, 2, 2, 1 };
 
     // S-boxes: SBOX[box][row][column]
     static final int[][][] SBOX = {
@@ -164,6 +152,18 @@ public class DesCipher {
         return out;
     }
 
+    static int[] rotateRight(int[] bits, int n) {
+        int len = bits.length;
+        n %= len;
+
+        int[] out = new int[len];
+
+        System.arraycopy(bits, len - n, out, 0, n);
+        System.arraycopy(bits, 0, out, n, len - n);
+
+        return out;
+    }
+
     static int[] concat(int[] a, int[] b) {
         int[] out = new int[a.length + b.length];
         System.arraycopy(a, 0, out, 0, a.length);
@@ -239,33 +239,65 @@ public class DesCipher {
      * 64-bit key -> PC-1 (drops the 8 parity bits) -> C0 | D0 (28 bits each)
      * for each round i: C_i = LS(C_(i-1)), D_i = LS(D_(i-1)), K_i = PC-2(C_i | D_i)
      */
-    static int[][] keySchedule(int[] key64, boolean verbose) {
+    static int[][] keySchedule(int[] key64) {
         int[] key56 = permute(key64, PC1);
         int[] c = Arrays.copyOfRange(key56, 0, 28);
         int[] d = Arrays.copyOfRange(key56, 28, 56);
         int[][] roundKeys = new int[16][];
 
-        if (verbose) {
-            System.out.println("Key (64 bit)  : " + bin(key64, 8));
-            System.out.println("PC-1 (56 bit) : " + bin(key56, 7));
-            System.out.println("C0            : " + bin(c, 7));
-            System.out.println("D0            : " + bin(d, 7));
-            System.out.println();
-            System.out.printf("%-5s %-5s %-31s %-31s %s%n", "Round", "Shift", "C_i (28 bit)", "D_i (28 bit)",
-                    "K_i = PC-2(C_i D_i) (48 bit)");
-            System.out.println("-".repeat(125));
-        }
+        System.out.println("Key (64 bit)  : " + bin(key64, 8));
+        System.out.println("PC-1 (56 bit) : " + bin(key56, 7));
+        System.out.println("C0            : " + bin(c, 7));
+        System.out.println("D0            : " + bin(d, 7));
+        System.out.println();
+        System.out.printf("%-5s %-5s %-31s %-31s %s%n", "Round", "Shift", "C_i (28 bit)", "D_i (28 bit)",
+                "K_i = PC-2(C_i D_i) (48 bit)");
+        System.out.println("-".repeat(125));
 
         for (int i = 0; i < 16; i++) {
             c = rotateLeft(c, SHIFTS[i]);
             d = rotateLeft(d, SHIFTS[i]);
             roundKeys[i] = permute(concat(c, d), PC2);
-            if (verbose) {
-                System.out.printf("%-5d %-5d %-31s %-31s %s  (hex %s)%n", i + 1, SHIFTS[i],
-                        bin(c, 7), bin(d, 7), bin(roundKeys[i], 6), hex(roundKeys[i]));
-            }
+
+            System.out.printf("%-5d %-5d %-31s %-31s %s  (hex %s)%n", i + 1, SHIFTS[i],
+                    bin(c, 7), bin(d, 7), bin(roundKeys[i], 6), hex(roundKeys[i]));
         }
         return roundKeys;
+    }
+
+    static int[][] decryptionKeySchedule(int[] key64) {
+
+        // Step 1: Apply PC-1
+        int[] key56 = permute(key64, PC1);
+
+        // Step 2: Split into C0 and D0
+        int[] c = Arrays.copyOfRange(key56, 0, 28);
+        int[] d = Arrays.copyOfRange(key56, 28, 56);
+
+        int[][] decKeys = new int[16][];
+
+        System.out.println("\nDECRYPTION KEY SCHEDULING");
+        System.out.println("-".repeat(60));
+        System.out.println("Starting from C16 = C0 and D16 = D0");
+
+        for (int i = 0; i < 16; i++) {
+
+            // Step 3: Reverse the rotations
+            c = rotateRight(c, REVERSE_SHIFTS[i]);
+            d = rotateRight(d, REVERSE_SHIFTS[i]);
+
+            // Step 4: Apply PC-2
+            decKeys[i] = permute(concat(c, d), PC2);
+
+            System.out.printf(
+                    "Round %-2d Right Shift: %-2d  Key: K%-2d = %s%n",
+                    i + 1,
+                    REVERSE_SHIFTS[i],
+                    16 - i,
+                    hex(decKeys[i]));
+        }
+
+        return decKeys;
     }
 
     // ----------------------------------------------------------------------
@@ -278,15 +310,14 @@ public class DesCipher {
      * S-box lookup: row = first bit and last bit of the 6 bits, column = the 4
      * middle bits.
      */
-    static int[] f(int[] r, int[] k, boolean verbose) {
+    static int[] f(int[] r, int[] k) {
         int[] expanded = permute(r, E);
         int[] x = xor(expanded, k);
         int[] sOut = new int[32];
 
-        if (verbose) {
-            System.out.println("        E(R)        = " + bin(expanded, 6));
-            System.out.println("        E(R) xor K  = " + bin(x, 6));
-        }
+        System.out.println("        E(R)        = " + bin(expanded, 6));
+        System.out.println("        E(R) xor K  = " + bin(x, 6));
+
         for (int i = 0; i < 8; i++) {
             int b0 = x[6 * i], b1 = x[6 * i + 1], b2 = x[6 * i + 2];
             int b3 = x[6 * i + 3], b4 = x[6 * i + 4], b5 = x[6 * i + 5];
@@ -296,16 +327,12 @@ public class DesCipher {
             for (int b = 0; b < 4; b++) {
                 sOut[4 * i + b] = (val >> (3 - b)) & 1;
             }
-            if (verbose) {
-                System.out.printf("        S%d: in=%d%d%d%d%d%d  row=%d col=%-2d -> %2d (%s)%n", i + 1,
-                        b0, b1, b2, b3, b4, b5, row, col, val, bin(Arrays.copyOfRange(sOut, 4 * i, 4 * i + 4), 4));
-            }
+            System.out.printf("        S%d: in=%d%d%d%d%d%d  row=%d col=%-2d -> %2d (%s)%n", i + 1,
+                    b0, b1, b2, b3, b4, b5, row, col, val, bin(Arrays.copyOfRange(sOut, 4 * i, 4 * i + 4), 4));
         }
         int[] out = permute(sOut, P);
-        if (verbose) {
-            System.out.println("        S-box out   = " + bin(sOut, 4));
-            System.out.println("        P(S-box out)= " + bin(out, 4));
-        }
+        System.out.println("        S-box out   = " + bin(sOut, 4));
+        System.out.println("        P(S-box out)= " + bin(out, 4));
         return out;
     }
 
@@ -315,37 +342,33 @@ public class DesCipher {
      * K16..K1 for decryption - the structure is the same, only the key order
      * changes).
      */
-    static int[] processBlock(int[] block, int[][] roundKeys, boolean verbose) {
+    static int[] processBlock(int[] block, int[][] roundKeys) {
         int[] afterIp = permute(block, IP);
         int[] l = Arrays.copyOfRange(afterIp, 0, 32);
         int[] r = Arrays.copyOfRange(afterIp, 32, 64);
 
-        if (verbose) {
-            System.out.println("Input block      : " + bin(block, 8) + "  (hex " + hex(block) + ")");
-            System.out.println("After IP         : " + bin(afterIp, 8));
-            System.out.printf("%-6s %-8s %-8s%n", "Round", "L_i", "R_i");
-            System.out.println("-".repeat(30));
-            System.out.printf("%-6s %-8s %-8s%n", "0", hex(l), hex(r));
-        }
+        System.out.println("Input block      : " + bin(block, 8) + "  (hex " + hex(block) + ")");
+        System.out.println("After IP         : " + bin(afterIp, 8));
+        System.out.printf("%-6s %-8s %-8s%n", "Round", "L_i", "R_i");
+        System.out.println("-".repeat(30));
+        System.out.printf("%-6s %-8s %-8s%n", "0", hex(l), hex(r));
 
         for (int i = 0; i < 16; i++) {
             // detailed f-function view only for round 1 (to keep the output readable)
-            int[] fOut = f(r, roundKeys[i], verbose && i == 0);
+            int[] fOut = f(r, roundKeys[i]);
             int[] newR = xor(l, fOut); // R_i = L_(i-1) XOR f(R_(i-1), K_i)
             l = r; // L_i = R_(i-1)
             r = newR;
-            if (verbose) {
-                System.out.printf("%-6d %-8s %-8s   (K%d = %s)%n", i + 1, hex(l), hex(r), i + 1, hex(roundKeys[i]));
-            }
+            
+            System.out.printf("%-6d %-8s %-8s   (K%d = %s)%n", i + 1, hex(l), hex(r), i + 1, hex(roundKeys[i]));
         }
 
         int[] preOutput = concat(r, l); // swap L16 / R16
         int[] result = permute(preOutput, IP_INV);
 
-        if (verbose) {
-            System.out.println("After swap R16|L16: " + bin(preOutput, 8));
-            System.out.println("After IP^-1      : " + bin(result, 8) + "  (hex " + hex(result) + ")");
-        }
+        System.out.println("After swap R16|L16: " + bin(preOutput, 8));
+        System.out.println("After IP^-1      : " + bin(result, 8) + "  (hex " + hex(result) + ")");
+
         return result;
     }
 
@@ -382,13 +405,6 @@ public class DesCipher {
         return Arrays.copyOf(data, data.length - padLen);
     }
 
-    static int[][] reversed(int[][] keys) {
-        int[][] out = new int[keys.length][];
-        for (int i = 0; i < keys.length; i++)
-            out[i] = keys[keys.length - 1 - i];
-        return out;
-    }
-
     // ----------------------------------------------------------------------
     // Main
     // ----------------------------------------------------------------------
@@ -423,7 +439,7 @@ public class DesCipher {
         System.out.println("\n" + "=".repeat(60));
         System.out.println("PART 1: KEY SCHEDULING");
         System.out.println("=".repeat(60));
-        int[][] roundKeys = keySchedule(keyBits, true);
+        int[][] roundKeys = keySchedule(keyBits);
 
         // ---- Part 2: Encryption ----
         byte[] padded = pad(text.getBytes(StandardCharsets.UTF_8));
@@ -439,7 +455,7 @@ public class DesCipher {
         for (int b = 0; b < blocks; b++) {
             System.out.println("\n--- Block " + (b + 1) + " of " + blocks + " ---");
             int[] blockBits = bytesToBits(Arrays.copyOfRange(padded, b * 8, b * 8 + 8));
-            int[] encrypted = processBlock(blockBits, roundKeys, true);
+            int[] encrypted = processBlock(blockBits, roundKeys);
             System.arraycopy(bitsToBytes(encrypted), 0, cipher, b * 8, 8);
         }
 
@@ -448,11 +464,11 @@ public class DesCipher {
 
         // ---- Check: decrypt (same structure, round keys in reverse order K16..K1)
         // ----
-        int[][] decKeys = reversed(roundKeys);
+        int[][] decKeys = decryptionKeySchedule(keyBits);
         byte[] plain = new byte[cipher.length];
         for (int b = 0; b < blocks; b++) {
             int[] blockBits = bytesToBits(Arrays.copyOfRange(cipher, b * 8, b * 8 + 8));
-            int[] decrypted = processBlock(blockBits, decKeys, false);
+            int[] decrypted = processBlock(blockBits, decKeys);
             System.arraycopy(bitsToBytes(decrypted), 0, plain, b * 8, 8);
         }
         String decryptedText = new String(unpad(plain), StandardCharsets.UTF_8);
