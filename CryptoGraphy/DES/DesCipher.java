@@ -125,112 +125,6 @@ public class DesCipher {
     };
 
     // ----------------------------------------------------------------------
-    // Bit helpers
-    // ----------------------------------------------------------------------
-
-    /** Output bit i = input bit table[i] (tables are 1-indexed). */
-    static int[] permute(int[] in, int[] table) {
-        int[] out = new int[table.length];
-        for (int i = 0; i < table.length; i++) {
-            out[i] = in[table[i] - 1];
-        }
-        return out;
-    }
-
-    static int[] xor(int[] a, int[] b) {
-        int[] out = new int[a.length];
-        for (int i = 0; i < a.length; i++)
-            out[i] = a[i] ^ b[i];
-        return out;
-    }
-
-    static int[] rotateLeft(int[] in, int n) {
-        int[] out = new int[in.length];
-        for (int i = 0; i < in.length; i++) {
-            out[i] = in[(i + n) % in.length];
-        }
-        return out;
-    }
-
-    static int[] rotateRight(int[] bits, int n) {
-        int len = bits.length;
-        n %= len;
-
-        int[] out = new int[len];
-
-        System.arraycopy(bits, len - n, out, 0, n);
-        System.arraycopy(bits, 0, out, n, len - n);
-
-        return out;
-    }
-
-    static int[] concat(int[] a, int[] b) {
-        int[] out = new int[a.length + b.length];
-        System.arraycopy(a, 0, out, 0, a.length);
-        System.arraycopy(b, 0, out, a.length, b.length);
-        return out;
-    }
-
-    /** bytes -> bits (8 bits per byte, MSB first). */
-    static int[] bytesToBits(byte[] bytes) {
-        int[] bits = new int[bytes.length * 8];
-        for (int i = 0; i < bytes.length; i++) {
-            for (int b = 0; b < 8; b++) {
-                bits[i * 8 + b] = (bytes[i] >> (7 - b)) & 1;
-            }
-        }
-        return bits;
-    }
-
-    /** bits -> bytes (8 bits per byte, MSB first). */
-    static byte[] bitsToBytes(int[] bits) {
-        byte[] bytes = new byte[bits.length / 8];
-        for (int i = 0; i < bytes.length; i++) {
-            int v = 0;
-            for (int b = 0; b < 8; b++)
-                v = (v << 1) | bits[i * 8 + b];
-            bytes[i] = (byte) v;
-        }
-        return bytes;
-    }
-
-    /** bits -> binary text, grouped (e.g. group = 4 -> "0001 0010"). */
-    static String bin(int[] bits, int group) {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < bits.length; i++) {
-            if (i > 0 && i % group == 0)
-                sb.append(' ');
-            sb.append(bits[i]);
-        }
-        return sb.toString();
-    }
-
-    /** bits (length multiple of 4) -> hex text. */
-    static String hex(int[] bits) {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < bits.length; i += 4) {
-            int v = (bits[i] << 3) | (bits[i + 1] << 2) | (bits[i + 2] << 1) | bits[i + 3];
-            sb.append(Integer.toHexString(v).toUpperCase());
-        }
-        return sb.toString();
-    }
-
-    static String bytesToHex(byte[] bytes) {
-        StringBuilder sb = new StringBuilder();
-        for (byte b : bytes)
-            sb.append(String.format("%02X", b & 0xFF));
-        return sb.toString();
-    }
-
-    static byte[] hexToBytes(String hex) {
-        byte[] out = new byte[hex.length() / 2];
-        for (int i = 0; i < out.length; i++) {
-            out[i] = (byte) Integer.parseInt(hex.substring(2 * i, 2 * i + 2), 16);
-        }
-        return out;
-    }
-
-    // ----------------------------------------------------------------------
     // PART 1: Key Scheduling
     // ----------------------------------------------------------------------
 
@@ -240,27 +134,27 @@ public class DesCipher {
      * for each round i: C_i = LS(C_(i-1)), D_i = LS(D_(i-1)), K_i = PC-2(C_i | D_i)
      */
     static int[][] keySchedule(int[] key64) {
-        int[] key56 = permute(key64, PC1);
+        int[] key56 = BitUtils.permute(key64, PC1);
         int[] c = Arrays.copyOfRange(key56, 0, 28);
         int[] d = Arrays.copyOfRange(key56, 28, 56);
         int[][] roundKeys = new int[16][];
 
-        System.out.println("Key (64 bit)  : " + bin(key64, 8));
-        System.out.println("PC-1 (56 bit) : " + bin(key56, 7));
-        System.out.println("C0            : " + bin(c, 7));
-        System.out.println("D0            : " + bin(d, 7));
+        System.out.println("Key (64 bit)  : " + BitUtils.bin(key64, 8));
+        System.out.println("PC-1 (56 bit) : " + BitUtils.bin(key56, 7));
+        System.out.println("C0            : " + BitUtils.bin(c, 7));
+        System.out.println("D0            : " + BitUtils.bin(d, 7));
         System.out.println();
         System.out.printf("%-5s %-5s %-31s %-31s %s%n", "Round", "Shift", "C_i (28 bit)", "D_i (28 bit)",
                 "K_i = PC-2(C_i D_i) (48 bit)");
         System.out.println("-".repeat(125));
 
         for (int i = 0; i < 16; i++) {
-            c = rotateLeft(c, SHIFTS[i]);
-            d = rotateLeft(d, SHIFTS[i]);
-            roundKeys[i] = permute(concat(c, d), PC2);
+            c = BitUtils.rotateLeft(c, SHIFTS[i]);
+            d = BitUtils.rotateLeft(d, SHIFTS[i]);
+            roundKeys[i] = BitUtils.permute(BitUtils.concat(c, d), PC2);
 
             System.out.printf("%-5d %-5d %-31s %-31s %s  (hex %s)%n", i + 1, SHIFTS[i],
-                    bin(c, 7), bin(d, 7), bin(roundKeys[i], 6), hex(roundKeys[i]));
+                    BitUtils.bin(c, 7), BitUtils.bin(d, 7), BitUtils.bin(roundKeys[i], 6), BitUtils.hex(roundKeys[i]));
         }
         return roundKeys;
     }
@@ -268,7 +162,7 @@ public class DesCipher {
     static int[][] decryptionKeySchedule(int[] key64) {
 
         // Step 1: Apply PC-1
-        int[] key56 = permute(key64, PC1);
+        int[] key56 = BitUtils.permute(key64, PC1);
 
         // Step 2: Split into C0 and D0
         int[] c = Arrays.copyOfRange(key56, 0, 28);
@@ -283,18 +177,18 @@ public class DesCipher {
         for (int i = 0; i < 16; i++) {
 
             // Step 3: Reverse the rotations
-            c = rotateRight(c, REVERSE_SHIFTS[i]);
-            d = rotateRight(d, REVERSE_SHIFTS[i]);
+            c = BitUtils.rotateRight(c, REVERSE_SHIFTS[i]);
+            d = BitUtils.rotateRight(d, REVERSE_SHIFTS[i]);
 
             // Step 4: Apply PC-2
-            decKeys[i] = permute(concat(c, d), PC2);
+            decKeys[i] = BitUtils.permute(BitUtils.concat(c, d), PC2);
 
             System.out.printf(
                     "Round %-2d Right Shift: %-2d  Key: K%-2d = %s%n",
                     i + 1,
                     REVERSE_SHIFTS[i],
                     16 - i,
-                    hex(decKeys[i]));
+                    BitUtils.hex(decKeys[i]));
         }
 
         return decKeys;
@@ -310,17 +204,22 @@ public class DesCipher {
      * S-box lookup: row = first bit and last bit of the 6 bits, column = the 4
      * middle bits.
      */
-    static int[] f(int[] r, int[] k) {
-        int[] expanded = permute(r, E);
-        int[] x = xor(expanded, k);
+    static int[] f(int[] r, int[] k) { test
+        int[] expanded = BitUtils.permute(r, E);
+        int[] x = BitUtils.xor(expanded, k);
         int[] sOut = new int[32];
 
-        System.out.println("        E(R)        = " + bin(expanded, 6));
-        System.out.println("        E(R) xor K  = " + bin(x, 6));
+        System.out.println("        E(R)        = " + BitUtils.bin(expanded, 6));
+        System.out.println("        E(R) xor K  = " + BitUtils.bin(x, 6));
 
         for (int i = 0; i < 8; i++) {
-            int b0 = x[6 * i], b1 = x[6 * i + 1], b2 = x[6 * i + 2];
-            int b3 = x[6 * i + 3], b4 = x[6 * i + 4], b5 = x[6 * i + 5];
+            int b0 = x[6 * i],
+                b1 = x[6 * i + 1],
+                b2 = x[6 * i + 2] ,
+                b3 = x[6 * i + 3],
+                b4 = x[6 * i + 4],
+                b5 = x[6 * i + 5];
+
             int row = (b0 << 1) | b5;
             int col = (b1 << 3) | (b2 << 2) | (b3 << 1) | b4;
             int val = SBOX[i][row][col];
@@ -328,11 +227,11 @@ public class DesCipher {
                 sOut[4 * i + b] = (val >> (3 - b)) & 1;
             }
             System.out.printf("        S%d: in=%d%d%d%d%d%d  row=%d col=%-2d -> %2d (%s)%n", i + 1,
-                    b0, b1, b2, b3, b4, b5, row, col, val, bin(Arrays.copyOfRange(sOut, 4 * i, 4 * i + 4), 4));
+                    b0, b1, b2, b3, b4, b5, row, col, val, BitUtils.bin(Arrays.copyOfRange(sOut, 4 * i, 4 * i + 4), 4));
         }
-        int[] out = permute(sOut, P);
-        System.out.println("        S-box out   = " + bin(sOut, 4));
-        System.out.println("        P(S-box out)= " + bin(out, 4));
+        int[] out = BitUtils.permute(sOut, P);
+        System.out.println("        S-box out   = " + BitUtils.bin(sOut, 4));
+        System.out.println("        P(S-box out)= " + BitUtils.bin(out, 4));
         return out;
     }
 
@@ -343,67 +242,36 @@ public class DesCipher {
      * changes).
      */
     static int[] processBlock(int[] block, int[][] roundKeys) {
-        int[] afterIp = permute(block, IP);
+        int[] afterIp = BitUtils.permute(block, IP);
         int[] l = Arrays.copyOfRange(afterIp, 0, 32);
         int[] r = Arrays.copyOfRange(afterIp, 32, 64);
 
-        System.out.println("Input block      : " + bin(block, 8) + "  (hex " + hex(block) + ")");
-        System.out.println("After IP         : " + bin(afterIp, 8));
+        System.out.println("Input block      : " + BitUtils.bin(block, 8) + "  (hex " + BitUtils.hex(block) + ")");
+        System.out.println("After IP         : " + BitUtils.bin(afterIp, 8));
         System.out.printf("%-6s %-8s %-8s%n", "Round", "L_i", "R_i");
         System.out.println("-".repeat(30));
-        System.out.printf("%-6s %-8s %-8s%n", "0", hex(l), hex(r));
+        System.out.printf("%-6s %-8s %-8s%n", "0", BitUtils.hex(l), BitUtils.hex(r));
 
         for (int i = 0; i < 16; i++) {
             // detailed f-function view only for round 1 (to keep the output readable)
             int[] fOut = f(r, roundKeys[i]);
-            int[] newR = xor(l, fOut); // R_i = L_(i-1) XOR f(R_(i-1), K_i)
+            int[] newR = BitUtils.xor(l, fOut); // R_i = L_(i-1) XOR f(R_(i-1), K_i)
             l = r; // L_i = R_(i-1)
             r = newR;
-            
-            System.out.printf("%-6d %-8s %-8s   (K%d = %s)%n", i + 1, hex(l), hex(r), i + 1, hex(roundKeys[i]));
+
+            System.out.printf("%-6d %-8s %-8s   (K%d = %s)%n", i + 1, BitUtils.hex(l), BitUtils.hex(r), i + 1, BitUtils.hex(roundKeys[i]));
         }
 
-        int[] preOutput = concat(r, l); // swap L16 / R16
-        int[] result = permute(preOutput, IP_INV);
+        int[] preOutput = BitUtils.concat(r, l); // swap L16 / R16
+        int[] result = BitUtils.permute(preOutput, IP_INV);
 
-        System.out.println("After swap R16|L16: " + bin(preOutput, 8));
-        System.out.println("After IP^-1      : " + bin(result, 8) + "  (hex " + hex(result) + ")");
+        System.out.println("After swap R16|L16: " + BitUtils.bin(preOutput, 8));
+        System.out.println("After IP^-1      : " + BitUtils.bin(result, 8) + "  (hex " + BitUtils.hex(result) + ")");
 
         return result;
     }
 
-    // ----------------------------------------------------------------------
-    // Input handling
-    // ----------------------------------------------------------------------
 
-    /** Key: exactly 8 ASCII characters, or exactly 16 hex digits. */
-    static byte[] parseKey(String raw) {
-        String s = raw.trim();
-        if (s.matches("[0-9a-fA-F]{16}")) {
-            return hexToBytes(s);
-        }
-        byte[] bytes = s.getBytes(StandardCharsets.UTF_8);
-        if (bytes.length == 8) {
-            return bytes;
-        }
-        return null;
-    }
-
-    /** PKCS#5 padding: always adds 1..8 bytes so the length is a multiple of 8. */
-    static byte[] pad(byte[] data) {
-        int padLen = 8 - (data.length % 8);
-        byte[] out = Arrays.copyOf(data, data.length + padLen);
-        for (int i = data.length; i < out.length; i++)
-            out[i] = (byte) padLen;
-        return out;
-    }
-
-    static byte[] unpad(byte[] data) {
-        int padLen = data[data.length - 1] & 0xFF;
-        if (padLen < 1 || padLen > 8 || padLen > data.length)
-            return data;
-        return Arrays.copyOf(data, data.length - padLen);
-    }
 
     // ----------------------------------------------------------------------
     // Main
@@ -421,20 +289,18 @@ public class DesCipher {
             text = in.nextLine();
             if (!text.isEmpty())
                 break;
-            System.out.println("  Text cannot be empty, try again.");
+            System.out.println("Text cannot be empty, try again.");
         }
-
         byte[] keyBytes;
         while (true) {
-            System.out.print("Enter the key (8 characters, or 16 hex digits): ");
-            keyBytes = parseKey(in.nextLine());
+            System.out.print("Enter the key (16 hex digits): ");
+            keyBytes = BitUtils.parseKey(in.nextLine());
             if (keyBytes != null)
                 break;
-            System.out.println("  Invalid key: use exactly 8 characters (8 bytes) or exactly 16 hex digits.");
+            System.out.println("Invalid key: use exactly 16 hex digits each digit having 4 bits.");
         }
 
-        int[] keyBits = bytesToBits(keyBytes);
-
+        int[] keyBits = BitUtils.bytesToBits(keyBytes); // convert key from bytes to intergers as des works in bits level .
         // ---- Part 1: Key Scheduling ----
         System.out.println("\n" + "=".repeat(60));
         System.out.println("PART 1: KEY SCHEDULING");
@@ -442,36 +308,36 @@ public class DesCipher {
         int[][] roundKeys = keySchedule(keyBits);
 
         // ---- Part 2: Encryption ----
-        byte[] padded = pad(text.getBytes(StandardCharsets.UTF_8));
+        byte[] padded = BitUtils.pad(text.getBytes(StandardCharsets.UTF_8));
         int blocks = padded.length / 8;
 
         System.out.println("\n" + "=".repeat(60));
         System.out.println("PART 2: ENCRYPTION PROCESS");
         System.out.println("=".repeat(60));
-        System.out.println("Plaintext (hex, padded) : " + bytesToHex(padded));
+        System.out.println("Plaintext (hex, padded) : " + BitUtils.bytesToHex(padded));
         System.out.println("Number of 64-bit blocks : " + blocks);
 
         byte[] cipher = new byte[padded.length];
         for (int b = 0; b < blocks; b++) {
             System.out.println("\n--- Block " + (b + 1) + " of " + blocks + " ---");
-            int[] blockBits = bytesToBits(Arrays.copyOfRange(padded, b * 8, b * 8 + 8));
+            int[] blockBits = BitUtils.bytesToBits(Arrays.copyOfRange(padded, b * 8, b * 8 + 8));
             int[] encrypted = processBlock(blockBits, roundKeys);
-            System.arraycopy(bitsToBytes(encrypted), 0, cipher, b * 8, 8);
+            System.arraycopy(BitUtils.bitsToBytes(encrypted), 0, cipher, b * 8, 8);
         }
 
-        System.out.println("\nCiphertext (hex)    : " + bytesToHex(cipher));
-        System.out.println("Ciphertext (binary) : " + bin(bytesToBits(cipher), 8));
+        System.out.println("\nCiphertext (hex)    : " + BitUtils.bytesToHex(cipher));
+        System.out.println("Ciphertext (binary) : " + BitUtils.bin(BitUtils.bytesToBits(cipher), 8));
 
         // ---- Check: decrypt (same structure, round keys in reverse order K16..K1)
         // ----
         int[][] decKeys = decryptionKeySchedule(keyBits);
         byte[] plain = new byte[cipher.length];
         for (int b = 0; b < blocks; b++) {
-            int[] blockBits = bytesToBits(Arrays.copyOfRange(cipher, b * 8, b * 8 + 8));
+            int[] blockBits = BitUtils.bytesToBits(Arrays.copyOfRange(cipher, b * 8, b * 8 + 8));
             int[] decrypted = processBlock(blockBits, decKeys);
-            System.arraycopy(bitsToBytes(decrypted), 0, plain, b * 8, 8);
+            System.arraycopy(BitUtils.bitsToBytes(decrypted), 0, plain, b * 8, 8);
         }
-        String decryptedText = new String(unpad(plain), StandardCharsets.UTF_8);
+        String decryptedText = new String(BitUtils.unpad(plain), StandardCharsets.UTF_8);
 
         System.out.println("\n" + "=".repeat(60));
         System.out.println("Original text  : " + text);
