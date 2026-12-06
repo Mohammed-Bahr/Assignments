@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">My ApplicationLab2</string>
+    <string name="action_search">Search</string>
+    <string name="action_settings">Setting</string>
+    <string name="Hello_World">Hello World</string>
+    <string name="title_child_activity">ChildActivity</string>
+    <string name="btn_layout_example_1">RelativeLayout Form (Example 1)</string>
+    <string name="btn_layout_example_2">Overlap Demo (Example 2)</string>
+    <string name="btn_change_language">Change Language</string>
+</resources>

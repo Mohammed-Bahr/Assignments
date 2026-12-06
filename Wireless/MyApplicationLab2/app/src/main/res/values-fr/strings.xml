@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Mon Application</string>
+    <string name="Hello_World">Bonjour le monde</string>
+    <string name="btn_change_language">Changer de langue</string>
+</resources>
