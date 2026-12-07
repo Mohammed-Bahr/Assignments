@@ -100,8 +100,8 @@ with st.sidebar:
               help="|angle(p) - angle(q)| < A, with wraparound.")
     st.select_slider("Neighbourhood size", options=[3, 5], key="link_window")
 
-    st.header("5. Hough transform (bonus)")
-    st.checkbox("Enable the Hough bonus", key="use_hough")
+    st.header("5. Hough transform")
+    # st.checkbox("Enable the Hough bonus", key="use_hough")
     hough_off = not st.session_state["use_hough"]
     st.slider("Accumulator threshold (votes)", 10, 300, step=5, key="hough_threshold", disabled=hough_off)
     st.slider("Minimum line length (pixels)", 5, 200, step=5, key="hough_min_length", disabled=hough_off)
