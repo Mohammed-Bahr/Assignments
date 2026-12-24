@@ -1,6 +1,9 @@
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Scanner;
+// mohammed
+// mohammedmostafaf
+
 
 /**
  * AES-128 (Rijndael, 128-bit block, 128-bit key, 10 rounds).
@@ -177,7 +180,6 @@ public class AesCipher {
                 int[] sub = { SBOX[rot[0]], SBOX[rot[1]], SBOX[rot[2]], SBOX[rot[3]] }; // SubWord
                 int[] g = sub.clone();
                 g[0] ^= RCON[round - 1]; // Rcon
-
                 System.out.println();
                 System.out.println("Round key K" + round + ":");
                 System.out.println("  W" + (i - 1) + " = " + wordHex(t)
