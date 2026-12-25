@@ -6,6 +6,7 @@ public class RSA {
     static Scanner in = new Scanner(System.in);
 
     public static void main(String[] args) {
+        
         // ===== RECEIVER: key generation =====
 
         // Step 1: choose two different primes
@@ -50,7 +51,7 @@ public class RSA {
 
         // ===== SENDER: encryption =====
         in.nextLine(); // skip the Enter left over after typing e
-        String text = readText("Enter plaintext message: ");
+        String text = readText("\nEnter plaintext message: ");
 
         String binary = textToBinary(text);
         long[] blocks = binaryToBlocks(binary);
@@ -178,20 +179,34 @@ public class RSA {
         return a;
     }
 
-    // Extended Euclidean Algorithm (same steps as the PDF)
+    // Extended Euclidean Algorithm, prints the table i | ri | qi-1 | si | ti
     static long inverse(long e, long phi) {
         long r1 = phi, r2 = e;
+        long s1 = 1, s2 = 0;
         long t1 = 0, t2 = 1;
 
+        System.out.println();
+        System.out.println("Extended Euclidean Algorithm");
+        System.out.printf("%3s | %10s | %10s | %11s | %11s%n", "i", "ri", "qi-1", "si", "ti");
+        System.out.printf("%3d | %10d | %10s | %11d | %11d%n", 0, r1, "-", s1, t1);
+        System.out.printf("%3d | %10d | %10s | %11d | %11d%n", 1, r2, "-", s2, t2);
+
+        int i = 2;
         while (r2 != 0) {
             long Q = r1 / r2;
             long r = r1 - Q * r2;
+            long s = s1 - Q * s2;
             long t = t1 - Q * t2;
+            System.out.printf("%3d | %10d | %10d | %11d | %11d%n", i, r, Q, s, t);
             r1 = r2;
             r2 = r;
+            s1 = s2;
+            s2 = s;
             t1 = t2;
             t2 = t;
+            i++;
         }
+        System.out.println();
 
         // Check whether the modular inverse exists
         if (r1 != 1) {
