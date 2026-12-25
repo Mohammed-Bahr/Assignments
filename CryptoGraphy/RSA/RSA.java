@@ -1,3 +1,4 @@
+import java.util.Arrays;
 import java.util.Scanner;
 
 public class RSA {
@@ -12,9 +13,17 @@ public class RSA {
         while (true) {
             p = read("Enter prime p (example 61): ");
             q = read("Enter prime q (example 53): ");
-            // p * q must be above 2 * 3, and small enough to avoid overflow
-            if (isPrime(p) && isPrime(q) && p != q && p <= 50000 && q <= 50000 && p * q > 6) break;
-            System.out.println("Use two different primes up to 50000 (not the pair 2 and 3).");
+            if (!isPrime(p) || !isPrime(q)) {
+                System.out.println("Both p and q must be prime.");
+            } else if (p == q) {
+                System.out.println("p and q must be different.");
+            } else if (p > 50000 || q > 50000) {
+                System.out.println("Use primes up to 50000 to avoid overflow.");
+            } else if (p * q <= 255) {
+                System.out.println("n = p * q must be above 255 for 8-bit blocks. Choose larger primes.");
+            } else {
+                break;
+            }
         }
 
         // Step 2: compute n
@@ -40,18 +49,36 @@ public class RSA {
         System.out.println("Private key (d, n) = (" + d + ", " + n + ")");
 
         // ===== SENDER: encryption =====
-        long m;
-        while (true) {
-            m = read("Enter plaintext number M (0 <= M < " + n + "): ");
-            if (m >= 0 && m < n) break;
-            System.out.println("M is out of range.");
-        }
-        long c = power(m, e, n);          // C = M^e mod n
-        System.out.println("Ciphertext C = " + c);
+        in.nextLine(); // skip the Enter left over after typing e
+        String text = readText("Enter plaintext message: ");
+
+        String binary = textToBinary(text);
+        long[] blocks = binaryToBlocks(binary);
+        long[] cipher = encrypt(blocks, e, n);
+
+        System.out.println("Original text : " + text);
+        System.out.print("Binary        :");
+        for (long block : blocks) System.out.print(" " + to8Bits(block));
+        System.out.println();
+        System.out.println("Integer blocks: " + Arrays.toString(blocks));
+        System.out.println("Ciphertext    : " + Arrays.toString(cipher));
 
         // ===== RECEIVER: decryption =====
-        long result = power(c, d, n);     // M = C^d mod n
-        System.out.println("Decrypted M  = " + result);
+        long[] decrypted = decrypt(cipher, d, n);
+
+        StringBuilder decryptedBinary = new StringBuilder();
+        for (long block : decrypted) decryptedBinary.append(to8Bits(block));
+        String result = binaryToText(decryptedBinary.toString());
+
+        System.out.println("Decrypted blocks: " + Arrays.toString(decrypted));
+        System.out.println("Decrypted text  : " + result);
+
+        // Verify that decryption returned the original message
+        if (result.equals(text)) {
+            System.out.println("Verification: SUCCESS");
+        } else {
+            System.out.println("Verification: FAILED");
+        }
     }
 
     // Reads a whole number, asking again if the input is not a number
@@ -62,6 +89,76 @@ public class RSA {
             System.out.print("Numbers only. " + message);
         }
         return in.nextLong();
+    }
+
+    // Reads a full line, asking again if it is empty or has non-ASCII characters
+    static String readText(String message) {
+        while (true) {
+            System.out.print(message);
+            String text = in.nextLine();
+            if (text.isEmpty()) {
+                System.out.println("The message cannot be empty.");
+            } else if (!isAscii(text)) {
+                System.out.println("Use ASCII characters only (English letters, digits, symbols).");
+            } else {
+                return text;
+            }
+        }
+    }
+
+    static boolean isAscii(String text) {
+        for (char ch : text.toCharArray()) {
+            if (ch > 127) return false;
+        }
+        return true;
+    }
+
+    // Writes a value from 0 to 255 as exactly 8 bits
+    static String to8Bits(long value) {
+        String bits = Long.toBinaryString(value);
+        while (bits.length() < 8) bits = "0" + bits;
+        return bits;
+    }
+
+    // "HI" becomes "0100100001001001"
+    static String textToBinary(String text) {
+        StringBuilder binary = new StringBuilder();
+        for (char ch : text.toCharArray()) binary.append(to8Bits(ch));
+        return binary.toString();
+    }
+
+    // Cuts the bit string into groups of 8 and turns each group into a number
+    static long[] binaryToBlocks(String binary) {
+        long[] blocks = new long[binary.length() / 8];
+        for (int i = 0; i < blocks.length; i++) {
+            blocks[i] = Long.parseLong(binary.substring(i * 8, i * 8 + 8), 2);
+        }
+        return blocks;
+    }
+
+    // C = M^e mod n for every block
+    static long[] encrypt(long[] blocks, long e, long n) {
+        long[] cipher = new long[blocks.length];
+        for (int i = 0; i < blocks.length; i++) {
+            cipher[i] = power(blocks[i], e, n);
+        }
+        return cipher;
+    }
+
+    // M = C^d mod n for every block
+    static long[] decrypt(long[] cipher, long d, long n) {
+        long[] blocks = new long[cipher.length];
+        for (int i = 0; i < cipher.length; i++) {
+            blocks[i] = power(cipher[i], d, n);
+        }
+        return blocks;
+    }
+
+    // Turns every group of 8 bits back into a character
+    static String binaryToText(String binary) {
+        StringBuilder text = new StringBuilder();
+        for (long block : binaryToBlocks(binary)) text.append((char) block);
+        return text.toString();
     }
 
     static boolean isPrime(long x) {
@@ -95,9 +192,18 @@ public class RSA {
             t1 = t2;
             t2 = t;
         }
-        // here r1 = gcd = 1 (already checked when e was chosen)
-        if (t1 < 0) t1 = t1 + phi;
-        return t1;
+
+        // Check whether the modular inverse exists
+        if (r1 != 1) {
+            throw new IllegalArgumentException(
+                "Modular inverse does not exist."
+            );
+        }
+
+        // Make d positive if necessary
+        long d = t1;
+        if (d < 0) d = d + phi;
+        return d;
     }
 
     // Square and multiply: (base ^ exponent) mod n
